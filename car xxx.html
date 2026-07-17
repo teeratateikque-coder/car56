@@ -14,7 +14,7 @@
             margin: 0;
             padding: 0;
             box-sizing: border-box;
-            font-family: 'Segoe UI', sans-serif;
+            font-family: Segoe UI, sans-serif;
         }
 
         body {
@@ -43,15 +43,12 @@
             width: 100%;
             max-width: 700px;
             margin: auto;
-            display: flex; /* ป้องกันช่องว่างแปลกๆ ด้านล่างวิดีโอ */
         }
 
         video {
             width: 100%;
-            height: auto;
             border-radius: 20px;
             border: 2px solid cyan;
-            display: block;
         }
 
         canvas {
@@ -60,8 +57,6 @@
             top: 0;
             width: 100%;
             height: 100%;
-            object-fit: fill; /* บังคับให้ Canvas ทับตำแหน่งวิดีโอเป๊ะๆ */
-            pointer-events: none;
         }
 
         .result {
@@ -75,7 +70,6 @@
             font-size: 1.5rem;
             color: #00ffff;
             margin-top: 10px;
-            font-weight: bold;
         }
 
         .status {
@@ -93,7 +87,7 @@
 
     <div class="container">
         <div class="camera-box">
-            <video id="video" autoplay playsinline muted></video>
+            <video id="video" autoplay playsinline></video>
             <canvas id="canvas"></canvas>
         </div>
 
@@ -117,91 +111,69 @@
 
         // Start Camera
         async function startCamera() {
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        facingMode: "environment"
-                    }
-                });
-                video.srcObject = stream;
-                
-                return new Promise((resolve) => {
-                    video.onloadedmetadata = () => {
-                        resolve();
-                    };
-                });
-            } catch (error) {
-                statusText.innerHTML = "Error accessing camera: " + error.message;
-                console.error(error);
-            }
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: "environment"
+                }
+            });
+            video.srcObject = stream;
+            
+            return new Promise((resolve) => {
+                video.onloadedmetadata = () => {
+                    resolve();
+                };
+            });
         }
 
-        // Load AI Model
+        // Load AI
         async function loadModel() {
-            try {
-                model = await cocoSsd.load();
-                statusText.innerHTML = "AI Ready. Point camera at a vehicle.";
-            } catch (error) {
-                statusText.innerHTML = "Error loading AI model.";
-                console.error(error);
-            }
+            model = await cocoSsd.load();
+            statusText.innerHTML = "AI Ready. Point camera at a vehicle.";
         }
 
-        // Detect Vehicles Loop
+        // Detect Vehicles
         async function detectObjects() {
-            // ป้องกัน Bug: ตรวจสอบว่าวิดีโอโหลดเฟรมภาพพร้อมใช้งานแล้วจริงๆ
-            if (video.readyState >= 2 && model) {
-                canvas.width = video.videoWidth;
-                canvas.height = video.videoHeight;
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
 
-                const predictions = await model.detect(video);
+            const predictions = await model.detect(video);
 
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-                let vehicleFound = false;
+            let vehicleFound = false;
+
+            predictions.forEach(pred => {
                 const vehicleClasses = ["car", "truck", "bus", "motorcycle"];
 
-                predictions.forEach(pred => {
-                    if (vehicleClasses.includes(pred.class)) {
-                        vehicleFound = true;
+                if (vehicleClasses.includes(pred.class)) {
+                    vehicleFound = true;
 
-                        const [x, y, w, h] = pred.bbox;
+                    const [x, y, w, h] = pred.bbox;
 
-                        // วาดกรอบสี่เหลี่ยมรอบรถ
-                        ctx.strokeStyle = "#00ffff";
-                        ctx.lineWidth = 4;
-                        ctx.strokeRect(x, y, w, h);
+                    ctx.strokeStyle = "#00ffff";
+                    ctx.lineWidth = 4;
+                    ctx.strokeRect(x, y, w, h);
 
-                        // วาดกล่องพื้นหลังข้อความเพื่อให้มองเห็นง่ายขึ้น
-                        ctx.fillStyle = "#00ffff";
-                        ctx.font = "24px Arial";
-                        const text = pred.class.toUpperCase();
-                        const textWidth = ctx.measureText(text).width;
-                        
-                        // ป้องกันไม่ให้ป้ายข้อความทะลุขอบบน
-                        const textY = y > 35 ? y - 10 : y + 30; 
-                        
-                        ctx.fillRect(x, textY - 25, textWidth + 10, 30);
+                    ctx.fillStyle = "#00ffff";
+                    ctx.font = "20px Arial";
+                    ctx.fillText(
+                        pred.class.toUpperCase(),
+                        x,
+                        y - 10
+                    );
 
-                        // เขียนตัวหนังสือลงบนกล่อง
-                        ctx.fillStyle = "#07111f"; // สีเข้มตัดกับพื้นหลังฟ้า
-                        ctx.fillText(text, x + 5, textY - 2);
-
-                        // อัปเดตข้อความในหน้าเว็บ
-                        carType.innerHTML = "Detected: " + text;
-                    }
-                });
-
-                if (!vehicleFound) {
-                    carType.innerHTML = "No vehicle detected";
+                    carType.innerHTML = "Detected: " + pred.class.toUpperCase();
                 }
+            });
+
+            if (!vehicleFound) {
+                carType.innerHTML = "No vehicle detected";
             }
 
-            // วนลูปตรวจจับเฟรมถัดไป
             requestAnimationFrame(detectObjects);
         }
 
-        // Initialize Application
+        // Initialize
         async function init() {
             await startCamera();
             await loadModel();
